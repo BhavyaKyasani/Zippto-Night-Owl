@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from src.ask_data import PRESET_QUESTIONS, route_question_to_sql, run_readonly_sql
 from src.config import (
     CITIES,
     COLORS,
@@ -222,6 +223,10 @@ def load_all_data() -> dict:
         "exp_cuped": pd.read_parquet(PROCESSED_DIR / "exp_cuped.parquet"),
         "exp_novelty": pd.read_parquet(PROCESSED_DIR / "exp_weekly_novelty.parquet"),
         "exp_summary": json.loads((PROCESSED_DIR / "exp_summary.json").read_text(encoding="utf-8")),
+        "bonus_did": pd.read_parquet(PROCESSED_DIR / "bonus_did.parquet"),
+        "bonus_did_summary": json.loads((PROCESSED_DIR / "bonus_did_summary.json").read_text(encoding="utf-8")),
+        "bonus_fc": pd.read_parquet(PROCESSED_DIR / "bonus_forecast.parquet"),
+        "bonus_bt": pd.read_parquet(PROCESSED_DIR / "bonus_forecast_backtest.parquet"),
     }
 
 
@@ -461,7 +466,9 @@ def main() -> None:
             unsafe_allow_html=True,
         )
 
-    tab_ov, tab_ue, tab_exp, tab_dq = st.tabs(["Overview", "Unit economics", "Experiment", "Data quality"])
+    tab_ov, tab_ue, tab_exp, tab_dq, tab_bonus = st.tabs(
+        ["Overview", "Unit economics", "Experiment", "Data quality", "Bonus & Ask data"]
+    )
 
     # Global filter bar (shown above tab content inside a clean 4-column container)
     week_options = ["Since launch", "All 16 weeks", "Pre-launch (W1–W8)"] + [f"Post W{i}" for i in range(1, 9)]
@@ -781,6 +788,73 @@ def main() -> None:
             dl1.download_button("Download full report (PDF)", rep_p.read_bytes(), file_name="report.pdf", mime="application/pdf")
         if memo_p.exists():
             dl2.download_button("Download 1-page CFO memo (PDF)", memo_p.read_bytes(), file_name="cfo_memo.pdf", mime="application/pdf")
+
+    # ================================================================
+    # TAB 5: BONUS & ASK THE DATA
+    # ================================================================
+    with tab_bonus:
+        did_s = data["bonus_did_summary"]
+        st.markdown(
+            f'<div class="z-info-banner"><b>1. Do night users order more in the day too? (Matched DiD):</b> '
+            f'Estimated difference-in-differences = <b>{did_s["did_estimate_day_orders_per_user"]:+.4f}</b> daytime orders/user '
+            f'(95% CI [{did_s["ci_low"]:+.4f}, {did_s["ci_high"]:+.4f}], p={did_s["p_value"]:.4g}).<br/>'
+            f'<b>Causal caveat:</b> {did_s["caveat"]}</div>',
+            unsafe_allow_html=True,
+        )
+        with st.container(border=True):
+            st.markdown('<div class="panel-title">Matched Difference-in-Differences: Pre vs Post Daytime Orders</div>', unsafe_allow_html=True)
+            st.dataframe(data["bonus_did"], hide_index=True, width="stretch")
+
+        st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
+        b1, b2 = st.columns([1.25, 0.95])
+        with b1:
+            with st.container(border=True):
+                st.markdown('<div class="panel-title">2. 4-Week Night Demand Forecast by City (95% Prediction Interval)</div>', unsafe_allow_html=True)
+                fc_city = st.selectbox("Forecast city", CITIES, index=0, key="fc_city_sel")
+                fc_sub = data["bonus_fc"][data["bonus_fc"]["city"] == fc_city]
+                act = fc_sub[fc_sub["kind"] == "Actual"]
+                fut = fc_sub[fc_sub["kind"] == "Forecast"]
+                fig_fc = go.Figure()
+                fig_fc.add_trace(go.Scatter(x=act["date"], y=act["night_orders"], mode="lines", name="Actual", line=dict(color=COLORS["green"], width=2)))
+                fig_fc.add_trace(go.Scatter(x=fut["date"], y=fut["ci_high"], mode="lines", line=dict(width=0), showlegend=False, hoverinfo="skip"))
+                fig_fc.add_trace(
+                    go.Scatter(
+                        x=fut["date"], y=fut["ci_low"], mode="lines", line=dict(width=0),
+                        fill="tonexty", fillcolor="rgba(201, 162, 39, 0.24)", name="95% interval", hoverinfo="skip",
+                    )
+                )
+                fig_fc.add_trace(go.Scatter(x=fut["date"], y=fut["night_orders"], mode="lines", name="4-week forecast", line=dict(color=COLORS["gold"], width=2.4)))
+                fig_fc.update_layout(
+                    height=270, margin=dict(l=28, r=12, t=16, b=24),
+                    paper_bgcolor=COLORS["white"], plot_bgcolor=COLORS["white"],
+                    yaxis=dict(gridcolor="#EEF2F0"), legend=dict(orientation="h", y=1.08),
+                )
+                st.plotly_chart(fig_fc, width="stretch", config={"displayModeBar": False})
+
+        with b2:
+            with st.container(border=True):
+                st.markdown('<div class="panel-title">14-Day Backtest vs 7-Day Seasonal Naive Baseline</div>', unsafe_allow_html=True)
+                st.dataframe(data["bonus_bt"], hide_index=True, width="stretch")
+
+        st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown('<div class="panel-title">3. Ask the Data (Read-Only DuckDB SQL)</div>', unsafe_allow_html=True)
+            api_key = None
+            try:
+                api_key = st.secrets.get("GEMINI_API_KEY")
+            except Exception:
+                api_key = None
+
+            preset_sel = st.selectbox("Quick questions", list(PRESET_QUESTIONS.keys()), key="ask_preset")
+            user_q = st.text_input("Or ask a question in plain English:", value=preset_sel, key="ask_text")
+            gen_sql, source_note = route_question_to_sql(user_q, api_key=api_key)
+            sql_input = st.text_area(f"SQL query ({source_note})", value=gen_sql, height=120, key="ask_sql_box")
+            if st.button("Run read-only SQL", key="run_ro_sql"):
+                try:
+                    res_df = run_readonly_sql(sql_input)
+                    st.dataframe(res_df, hide_index=True, width="stretch")
+                except Exception as exc:
+                    st.error(f"Query blocked or failed: {exc}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,9 @@
+{
+  "did_estimate_day_orders_per_user": -0.0297,
+  "ci_low": -0.091,
+  "ci_high": 0.0316,
+  "p_value": 0.342234,
+  "matched_night_users": 8968,
+  "matched_control_users": 33032,
+  "caveat": "Observational association only: choosing to order at night is self-selection (customers with rising overall appetite or schedule shifts may self-select into night orders), not proof of cause."
+}

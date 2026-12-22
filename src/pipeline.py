@@ -8,6 +8,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from src.bonus import run_bonus_analysis
 from src.config import (
     DATA_START_DATE,
     DB_PATH,
@@ -322,6 +323,7 @@ def run_pipeline(force_demo: bool = False) -> dict:
         answers_df, _details = run_all_questions(con)
         crosscheck_df = crosscheck_pandas(con)
         exp_summary = run_experiment_analysis(con)
+        bonus_summary = run_bonus_analysis(con)
 
         # Save metadata
         meta = {
@@ -347,6 +349,7 @@ def run_pipeline(force_demo: bool = False) -> dict:
             "answers": answers_df,
             "crosscheck": crosscheck_df,
             "exp_summary": exp_summary,
+            "bonus_summary": bonus_summary,
         }
     finally:
         con.close()

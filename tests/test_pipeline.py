@@ -11,7 +11,9 @@ if str(ROOT) not in sys.path:
 
 import duckdb
 import pandas as pd
+import pytest
 
+from src.ask_data import run_readonly_sql, validate_readonly_sql
 from src.config import DB_PATH, PROCESSED_DIR
 
 
@@ -94,3 +96,21 @@ def test_dashboard_parquet_totals_equal_sql_answers() -> None:
     assert len(post_night) == sql_night_orders
     assert abs(float(sn["store_cost"].sum()) - float(sql_store_cost)) < 1e-6
     assert abs(float(pq_night_m) - float(sql_night_m)) < 1e-6
+
+
+def test_bonus_did_and_forecast_outputs_exist() -> None:
+    did = pd.read_parquet(PROCESSED_DIR / "bonus_did.parquet")
+    fc = pd.read_parquet(PROCESSED_DIR / "bonus_forecast.parquet")
+    bt = pd.read_parquet(PROCESSED_DIR / "bonus_forecast_backtest.parquet")
+    assert len(did) == 2
+    assert len(bt) == 4
+    assert (fc["kind"] == "Forecast").sum() == 4 * 28
+
+
+def test_ask_data_readonly_guard() -> None:
+    with pytest.raises(ValueError):
+        validate_readonly_sql("DROP TABLE orders_clean;")
+    with pytest.raises(ValueError):
+        validate_readonly_sql("DELETE FROM orders_clean;")
+    df = run_readonly_sql("SELECT COUNT(*) AS n FROM orders_clean")
+    assert int(df["n"].iloc[0]) > 0
