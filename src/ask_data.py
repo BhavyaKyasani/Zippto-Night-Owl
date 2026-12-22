@@ -1,9 +1,11 @@
 """Read-only SQL assistant ('Ask the data') for Zippto Night Owl.
 
-- Always opens DuckDB in strict `read_only=True` mode.
+- Runs against an in-memory DuckDB connection backed by read-only VIEWs over the
+  committed Parquet files in data/processed/ (works on Streamlit Community Cloud
+  without raw CSVs or a .duckdb database file).
 - Validates that only a single SELECT / WITH / DESCRIBE / SHOW statement is executed.
 - Optionally uses a Gemini API key stored in Streamlit secrets (`st.secrets["GEMINI_API_KEY"]`)
-  if configured; otherwise uses deterministic local NL-to-SQL routing for common questions.
+  if configured; otherwise uses deterministic local NL-to-SQL routing.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ import re
 import duckdb
 import pandas as pd
 
-from src.config import DB_PATH
+from src.config import PROCESSED_DIR
 
 FORBIDDEN_SQL_PATTERN = re.compile(
     r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|TRUNCATE|ATTACH|DETACH|COPY|EXPORT|IMPORT|PRAGMA|CALL|INSTALL|LOAD)\b",
@@ -31,14 +33,14 @@ WHERE since_launch = TRUE
 GROUP BY is_night
 ORDER BY is_night DESC;""",
     "Top 5 stores by night orders since launch": """SELECT
-    o.store_id,
-    o.city,
+    store_id,
+    city,
     COUNT(*) AS night_orders,
-    ROUND(AVG(o.gmv), 2) AS aov,
-    ROUND(100.0 * AVG(CASE WHEN o.is_on_time THEN 1 ELSE 0 END), 1) AS on_time_pct
-FROM orders_clean o
-WHERE o.since_launch = TRUE AND o.is_night = TRUE
-GROUP BY o.store_id, o.city
+    ROUND(AVG(gmv), 2) AS aov,
+    ROUND(100.0 * AVG(CASE WHEN is_on_time THEN 1 ELSE 0 END), 1) AS on_time_pct
+FROM orders_clean
+WHERE since_launch = TRUE AND is_night = TRUE
+GROUP BY store_id, city
 ORDER BY night_orders DESC
 LIMIT 5;""",
     "Night orders by hour (00:00-03:59 IST)": """SELECT
@@ -50,26 +52,15 @@ FROM orders_clean
 WHERE since_launch = TRUE AND is_night = TRUE
 GROUP BY order_hour
 ORDER BY order_hour;""",
-    "Experiment lift by city": """WITH user_city AS (
-    SELECT e.customer_id, e.experiment_group, c.city
-    FROM dim_experiment e
-    JOIN dim_customers c ON e.customer_id = c.customer_id
-),
-night_cnt AS (
-    SELECT customer_id, COUNT(*) AS night_orders
-    FROM orders_clean
-    WHERE since_launch = TRUE AND is_night = TRUE
-    GROUP BY customer_id
-)
-SELECT
-    u.city,
-    u.experiment_group,
-    COUNT(*) AS assigned_users,
-    ROUND(AVG(COALESCE(n.night_orders, 0)), 4) AS night_orders_per_user
-FROM user_city u
-LEFT JOIN night_cnt n ON u.customer_id = n.customer_id
-GROUP BY u.city, u.experiment_group
-ORDER BY u.city, u.experiment_group DESC;""",
+    "Night unit economics by city": """SELECT
+    city,
+    night_orders,
+    orders_per_store_night,
+    margin_before_store_per_order,
+    contribution_margin_per_order,
+    on_time_pct
+FROM ue_by_city_night
+ORDER BY contribution_margin_per_order ASC;""",
 }
 
 
@@ -89,8 +80,20 @@ def validate_readonly_sql(query: str) -> str:
 
 def run_readonly_sql(query: str) -> pd.DataFrame:
     clean_q = validate_readonly_sql(query)
-    con = duckdb.connect(str(DB_PATH), read_only=True)
+    con = duckdb.connect(":memory:")
     try:
+        parquet_tables = {
+            "orders_clean": PROCESSED_DIR / "orders_clean.parquet",
+            "store_nights": PROCESSED_DIR / "store_nights.parquet",
+            "answers_12": PROCESSED_DIR / "answers_12.parquet",
+            "ue_by_city_night": PROCESSED_DIR / "ue_by_city_night.parquet",
+            "ue_by_daypart": PROCESSED_DIR / "ue_by_daypart.parquet",
+            "exp_itt": PROCESSED_DIR / "exp_itt.parquet",
+            "exp_weekly_novelty": PROCESSED_DIR / "exp_weekly_novelty.parquet",
+        }
+        for tbl, p in parquet_tables.items():
+            if p.exists():
+                con.execute(f"CREATE VIEW {tbl} AS SELECT * FROM read_parquet('{p.as_posix()}');")
         return con.execute(clean_q).df()
     finally:
         con.close()
@@ -104,13 +107,13 @@ def route_question_to_sql(prompt: str, api_key: str | None = None) -> tuple[str,
             import requests
 
             schema_hint = (
-                "DuckDB tables: orders_clean(order_id, customer_id, store_id, rider_id, city, created_at_ist, "
-                "order_date, order_hour, hour_band, is_night, since_launch, week_num, post_launch_week, gmv, "
-                "discount, delivery_fee, promo_code, promised_minutes, delivered_minutes, is_on_time, "
-                "experiment_group, refunded_gmv, net_gmv, net_revenue, rider_cost, packaging_cost, "
-                "allocated_store_cost, margin_before_store, contribution_margin), "
+                "DuckDB views: orders_clean(order_id, customer_id, store_id, city, order_date, order_hour, "
+                "hour_band, is_night, since_launch, week_num, post_launch_week, gmv, discount, delivery_fee, "
+                "refunded_gmv, net_gmv, net_revenue, rider_cost, packaging_cost, allocated_store_cost, "
+                "margin_before_store, contribution_margin, is_on_time, is_delivered_min_blank, experiment_group), "
                 "store_nights(store_id, city, night_date, night_orders, is_empty_night, store_cost), "
-                "dim_experiment(customer_id, experiment_group), dim_customers(customer_id, city, signup_date). "
+                "ue_by_city_night(city, night_orders, orders_per_store_night, margin_before_store_per_order, "
+                "contribution_margin_per_order, on_time_pct), exp_itt, exp_weekly_novelty, answers_12. "
                 "Return ONLY one valid DuckDB SELECT or WITH query with no markdown fences."
             )
             resp = requests.post(
@@ -129,6 +132,6 @@ def route_question_to_sql(prompt: str, api_key: str | None = None) -> tuple[str,
         return PRESET_QUESTIONS["Top 5 stores by night orders since launch"], "Local read-only SQL router"
     if "hour" in p:
         return PRESET_QUESTIONS["Night orders by hour (00:00-03:59 IST)"], "Local read-only SQL router"
-    if "experiment" in p or "lift" in p or "free" in p:
-        return PRESET_QUESTIONS["Experiment lift by city"], "Local read-only SQL router"
+    if "city" in p or "cities" in p:
+        return PRESET_QUESTIONS["Night unit economics by city"], "Local read-only SQL router"
     return PRESET_QUESTIONS["Night vs day orders and margin since launch"], "Local read-only SQL router"

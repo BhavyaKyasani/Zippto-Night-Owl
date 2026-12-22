@@ -548,7 +548,10 @@ def main() -> None:
         with r1c1:
             with st.container(border=True):
                 st.markdown('<div class="panel-title">Weekly orders: day and night</div>', unsafe_allow_html=True)
-                st.plotly_chart(make_weekly_orders_chart(fo), width="stretch", config={"displayModeBar": False})
+                if len(fo):
+                    st.plotly_chart(make_weekly_orders_chart(fo), width="stretch", config={"displayModeBar": False})
+                else:
+                    st.info("No orders match the current filter selection.")
 
         with r1c2:
             with st.container(border=True):
@@ -564,7 +567,7 @@ def main() -> None:
                     )
                     st.plotly_chart(make_waterfall_chart(n_rev, n_rid, n_pkg, n_sto), width="stretch", config={"displayModeBar": False})
                 else:
-                    st.info("No night orders match the current filter.")
+                    st.info("No night orders match the current filter selection.")
 
         st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
         r2c1, r2c2, r2c3 = st.columns([0.95, 1.05, 1.1])
@@ -572,7 +575,10 @@ def main() -> None:
         with r2c1:
             with st.container(border=True):
                 st.markdown('<div class="panel-title">Margin per night order by city (₹)</div>', unsafe_allow_html=True)
-                st.plotly_chart(make_city_margin_chart(fo, fsn, exp_filtered), width="stretch", config={"displayModeBar": False})
+                if len(night_fo):
+                    st.plotly_chart(make_city_margin_chart(fo, fsn, exp_filtered), width="stretch", config={"displayModeBar": False})
+                else:
+                    st.info("No night orders match the current filter selection.")
 
         with r2c2:
             with st.container(border=True):
@@ -601,7 +607,9 @@ def main() -> None:
                     bc_cols[3].markdown(f"**{st.session_state.dd_hour:02d}:00**")
 
                 dd_base = night_fo if len(night_fo) else fo
-                if st.session_state.dd_city is None:
+                if len(dd_base) == 0:
+                    st.info("No orders available for drill-down under the current filter.")
+                elif st.session_state.dd_city is None:
                     pick_df = (
                         dd_base.groupby("city")
                         .agg(orders=("order_id", "count"), on_time=("is_on_time", "mean"), mbs=("margin_before_store", "sum"))
@@ -622,24 +630,27 @@ def main() -> None:
 
                 elif st.session_state.dd_store is None:
                     sub = dd_base[dd_base["city"] == st.session_state.dd_city]
-                    pick_df = (
-                        sub.groupby("store_id")
-                        .agg(orders=("order_id", "count"), on_time=("is_on_time", "mean"), mbs=("margin_before_store", "sum"))
-                        .reset_index()
-                        .sort_values("orders", ascending=False)
-                    )
-                    if not exp_filtered and len(night_fo):
-                        sc = fsn[fsn["city"] == st.session_state.dd_city].groupby("store_id")["store_cost"].sum()
-                        pick_df["store_cost"] = pick_df["store_id"].map(sc).fillna(0.0)
+                    if len(sub) == 0:
+                        st.info("No orders for this city under the current filter. Click 'All cities' to reset.")
                     else:
-                        pick_df["store_cost"] = 0.0
-                    pick_df["Margin"] = ((pick_df["mbs"] - pick_df["store_cost"]) / pick_df["orders"]).map(lambda x: fmt_inr(x, 0))
-                    pick_df["On-time"] = (pick_df["on_time"] * 100).map(lambda x: f"{x:.0f}%")
-                    st.dataframe(pick_df[["store_id", "orders", "On-time", "Margin"]].rename(columns={"store_id": "Store", "orders": "Orders"}), hide_index=True, width="stretch", height=145)
-                    sel = st.selectbox("Inspect store →", ["—"] + pick_df["store_id"].tolist(), key="sel_dd_store", label_visibility="collapsed")
-                    if sel != "—":
-                        st.session_state.dd_store = sel
-                        st.rerun()
+                        pick_df = (
+                            sub.groupby("store_id")
+                            .agg(orders=("order_id", "count"), on_time=("is_on_time", "mean"), mbs=("margin_before_store", "sum"))
+                            .reset_index()
+                            .sort_values("orders", ascending=False)
+                        )
+                        if not exp_filtered and len(night_fo):
+                            sc = fsn[fsn["city"] == st.session_state.dd_city].groupby("store_id")["store_cost"].sum()
+                            pick_df["store_cost"] = pick_df["store_id"].map(sc).fillna(0.0)
+                        else:
+                            pick_df["store_cost"] = 0.0
+                        pick_df["Margin"] = ((pick_df["mbs"] - pick_df["store_cost"]) / pick_df["orders"]).map(lambda x: fmt_inr(x, 0))
+                        pick_df["On-time"] = (pick_df["on_time"] * 100).map(lambda x: f"{x:.0f}%")
+                        st.dataframe(pick_df[["store_id", "orders", "On-time", "Margin"]].rename(columns={"store_id": "Store", "orders": "Orders"}), hide_index=True, width="stretch", height=145)
+                        sel = st.selectbox("Inspect store →", ["—"] + pick_df["store_id"].tolist(), key="sel_dd_store", label_visibility="collapsed")
+                        if sel != "—":
+                            st.session_state.dd_store = sel
+                            st.rerun()
 
                 elif st.session_state.dd_hour is None:
                     sub = dd_base[(dd_base["city"] == st.session_state.dd_city) & (dd_base["store_id"] == st.session_state.dd_store)]

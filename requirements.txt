@@ -1,11 +1,6 @@
-duckdb>=1.1.0
-pandas>=2.2.0
-numpy>=1.26.0
-pyarrow>=17.0.0
-scipy>=1.13.0
-statsmodels>=0.14.0
-plotly>=5.24.0
-streamlit>=1.39.0
-pytest>=8.3.0
-reportlab>=4.2.0
-matplotlib>=3.9.0
+streamlit==1.69.0
+pandas==3.1.2
+pyarrow==26.0.1
+plotly==7.2.0
+duckdb==2.0.1
+requests==2.34.2
