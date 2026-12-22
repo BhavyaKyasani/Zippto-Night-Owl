@@ -1,0 +1,13 @@
+{
+  "is_demo": false,
+  "data_dir": "C:\\Users\\bnand\\OneDrive\\Desktop\\zippto Night owl\\data\\raw",
+  "launch_ts_ist": "2026-09-28 00:00:00",
+  "data_start_date": "2026-08-03",
+  "gross_margin_on_goods": 0.22,
+  "packaging_cost_per_order": 7.0,
+  "night_store_cost_per_store_per_night": 2300.0,
+  "delivered_orders_all": 316981,
+  "store_nights_total": 896,
+  "empty_store_nights": 0,
+  "pandas_crosschecks_all_pass": true
+}

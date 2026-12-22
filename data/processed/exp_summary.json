@@ -1,0 +1,30 @@
+{
+  "srm": {
+    "n_free_delivery": 21098,
+    "n_control": 20902,
+    "total_assigned": 42000,
+    "share_free_delivery_pct": 50.233,
+    "chi2": 0.9147,
+    "p_value": 0.3389,
+    "pass": true
+  },
+  "novelty": {
+    "slope_pct_per_week": -4.258,
+    "p_value": 0.0022,
+    "r_squared": 0.814,
+    "weeks_1_2_avg_lift_pct": 31.88,
+    "weeks_7_8_avg_lift_pct": 3.72,
+    "change_pct_pts": -28.16,
+    "decay_detected": true
+  },
+  "money": {
+    "inc_total_margin_before_store_per_user": -7.47,
+    "inc_total_margin_incl_alloc_store_per_user": -14.16,
+    "inc_night_margin_before_store_per_user": -12.48,
+    "total_night_store_cost_inr": 2060800.0,
+    "total_empty_night_cost_inr": 0.0,
+    "waiver_total_incremental_contribution_ex_store": -157497.2,
+    "waiver_pays_for_itself_ex_store": false,
+    "waiver_pays_for_itself_night_only_ex_store": false
+  }
+}

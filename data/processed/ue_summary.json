@@ -1,0 +1,9 @@
+{
+  "night_margin_before_store_per_order": 48.71,
+  "night_margin_after_store_per_order": -21.52,
+  "night_orders_per_store_night": 32.75,
+  "breakeven_orders_per_store_night": 47.2,
+  "night_store_cost_per_store_night": 2300.0,
+  "night_is_margin_positive": false,
+  "night_is_margin_positive_before_store": true
+}

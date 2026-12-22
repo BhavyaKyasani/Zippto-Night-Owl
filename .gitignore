@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/demo_raw/
+data/processed/*.duckdb
+data/processed/*.duckdb.wal
+.streamlit/secrets.toml
+.DS_Store
+Thumbs.db

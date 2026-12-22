@@ -1,0 +1,13 @@
+qid,question,answer,unit,query_file
+Q01,"Delivered orders after cleaning, all 16 weeks","316,981",orders,sql/q01.sql
+Q02,"Net GMV by city since launch, ranked","#1 Bengaluru: ₹32,123,772; #2 Mumbai: ₹29,164,027; #3 Gurugram: ₹17,017,373; #4 Hyderabad: ₹16,815,853",INR,sql/q02.sql
+Q03,Night orders as % of orders since launch,"16.89% (29,343 / 173,726)",%,sql/q03.sql
+Q04,AOV for night and day since launch,Night: ₹475.08; Day: ₹575.30,INR,sql/q04.sql
+Q05,On-time % for night and day since launch,"Night: 80.31% (blanks as late: 80.31%, blanks=0); Day: 66.58% (blanks as late: 66.58%, blanks=0)",%,sql/q05.sql
+Q06,Contribution margin per order for night and day since launch (incl. empty store-nights),Night: ₹-21.52 (before store: ₹48.71; incl refunds: ₹-34.44); Day: ₹97.17 (before store: ₹97.17; incl refunds: ₹86.76),INR/order,sql/q06.sql
+Q07,City with the most negative contribution margin per night order,Hyderabad (₹-52.14/night order; 0 empty nights),city / INR,sql/q07.sql
+Q08,Night repeat rate (customers with >=2 night orders / >=1 night order since launch),"85.72% (7,687 / 8,968)",%,sql/q08.sql
+Q09,Refund rate for night and day since launch (refunded GMV / GMV),Night: 2.72%; Day: 1.81%,%,sql/q09.sql
+Q10,Duplicate order rows removed (order_id dedup vs exact DISTINCT copies),"3,702 removed (exact DISTINCT copies: 1,133)",rows,sql/q10.sql
+Q11,Raw rows stamped in UTC,"102,224 raw UTC rows",rows,sql/q11.sql
+Q12,Experiment: night orders per assigned user (incl. zero-order users) and % lift,"free_delivery=0.74671, control=0.65013, lift=+14.85%",orders/user & %,sql/q12.sql
